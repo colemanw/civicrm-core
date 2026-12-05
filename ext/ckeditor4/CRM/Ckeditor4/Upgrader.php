@@ -16,6 +16,13 @@ class CRM_Ckeditor4_Upgrader extends CRM_Extension_Upgrader_Base {
       'name' => 'CKEditor',
       'is_default' => 1,
     ]);
+    $domains = civicrm_api3('Domain', 'get', ['options' => ['limit' => 0]])['values'];
+    foreach ($domains as $domain) {
+      $currentSetting = \Civi::settings($domain['id'])->get('editor_id');
+      if ($currentSetting === 'Textarea') {
+        \Civi::settings($domain['id'])->set('editor_id', 'CKEditor');
+      }
+    }
   }
 
   /**
@@ -47,6 +54,20 @@ class CRM_Ckeditor4_Upgrader extends CRM_Extension_Upgrader_Base {
           $config = $config = substr($config, 0, -3) . " config.versionCheck = false;\n};";
           CRM_Ckeditor4_Form_CKEditorConfig::saveConfigFile($name, $config);
         }
+      }
+    }
+    return TRUE;
+  }
+
+  /**
+   * The setting default was changed in 6.23 from CKEditor to Textarea.
+   * If it was never set explicitly, keep it on the previous default.
+   */
+  public function upgrade_1001(): bool {
+    $domains = civicrm_api3('Domain', 'get', ['options' => ['limit' => 0]])['values'];
+    foreach ($domains as $domain) {
+      if (!\Civi::settings($domain['id'])->hasExplicit('editor_id')) {
+        \Civi::settings($domain['id'])->set('editor_id', 'CKEditor');
       }
     }
     return TRUE;
