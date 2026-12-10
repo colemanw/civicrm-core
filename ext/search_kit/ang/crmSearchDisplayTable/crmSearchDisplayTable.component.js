@@ -35,9 +35,10 @@
             ctrl.tally = null;
             if (status === 'success' && tallyParams) {
               tallyParams.return = 'tally';
-              crmApi4('SearchDisplay', 'run', tallyParams, {priority: 'high'}).then(function (result) {
+              const apiConfig = Object.assign({}, ctrl.getSubsearchApiConfig(ctrl._runAbortController?.signal) ?? {cache: true}, {priority: 'high'});
+              crmApi4('SearchDisplay', 'run', tallyParams, apiConfig).then(function (result) {
                 ctrl.tally = result[0];
-              });
+              }, () => {});
             }
           });
         }
