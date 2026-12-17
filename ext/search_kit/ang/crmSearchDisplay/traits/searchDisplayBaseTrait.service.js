@@ -349,8 +349,8 @@
           this.serverError = null;
           // Update rowCount if running for the first time or during an update op
           if (!this.rowCount || editedRow) {
-            // No need to fetch count if on page 1 and result count is under the limit
-            if (!this.limit || (this.results.length < this.limit && this.page === 1)) {
+            // No need to fetch count if on page 1 and result count is under the limit, or if using runBatch which always returns all rows
+            if (!this.limit || apiCalls.run[1] === 'runBatch' || (this.results.length < this.limit && this.page === 1)) {
               this.rowCount = this.results.length;
             }
             else if (this.settings.pager || this.settings.headerCount) {

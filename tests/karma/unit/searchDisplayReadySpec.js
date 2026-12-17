@@ -135,10 +135,12 @@ describe('afFieldset.whenReady and searchDisplayBaseTrait startup', function() {
   });
 
   describe('searchDisplayBaseTrait', function() {
-    var $rootScope, $q, searchDisplayBaseTrait, container;
+    var $rootScope, $q, searchDisplayBaseTrait, container, crmApi4;
 
     beforeEach(function() {
+      crmApi4 = jasmine.createSpy('crmApi4');
       module('crmSearchDisplay', function($provide) {
+        $provide.value('crmApi4', crmApi4);
         $provide.value('crmStatus', angular.noop);
       });
       inject(function(_$rootScope_, _$q_, _searchDisplayBaseTrait_) {
@@ -273,6 +275,41 @@ describe('afFieldset.whenReady and searchDisplayBaseTrait startup', function() {
       $rootScope.$digest();
 
       expect(display.ctrl.runSearch).not.toHaveBeenCalled();
+    });
+
+    describe('rowCount when the number of results reaches the limit', function() {
+      const rows = [{key: 1}, {key: 2}, {key: 3}];
+
+      function runPagedDisplay(overrides) {
+        const ctrl = Object.assign(CRM.utils.cloneDeep(searchDisplayBaseTrait), {
+          settings: {pager: {}},
+          columns: [],
+          filters: {},
+          limit: 2
+        }, overrides);
+        crmApi4.and.callFake((entity) => $q.resolve(typeof entity === 'string' ? {count: 50} : {run: rows}));
+        ctrl.runSearch();
+        $rootScope.$digest();
+        return ctrl;
+      }
+
+      it('is fetched separately for a standard run', function() {
+        const ctrl = runPagedDisplay({});
+        expect(crmApi4).toHaveBeenCalledTimes(2);
+        expect(crmApi4.calls.mostRecent().args.slice(0, 2)).toEqual(['SearchDisplay', 'run']);
+        expect(crmApi4.calls.mostRecent().args[2].return).toBe('row_count');
+        expect(ctrl.rowCount).toBe(50);
+      });
+
+      it('is taken from the results of runBatch, which returns all rows', function() {
+        // Same override as crmSearchDisplayBatch
+        const ctrl = runPagedDisplay({
+          onPreRun: [(apiCalls) => { apiCalls.run[1] = 'runBatch'; }]
+        });
+        expect(crmApi4).toHaveBeenCalledTimes(1);
+        expect(crmApi4.calls.mostRecent().args[0].run[1]).toBe('runBatch');
+        expect(ctrl.rowCount).toBe(3);
+      });
     });
   });
 
