@@ -47,6 +47,8 @@
     }
   }
 
-  customElements.define('civi-count-marker', CiviCountMarker);
+  if (!customElements.get('civi-count-marker')) {
+    customElements.define('civi-count-marker', CiviCountMarker);
+  }
 
 })();

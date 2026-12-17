@@ -3288,6 +3288,9 @@ span.crm-select-item-color {
   margin: 0;
   word-break: break-all;
 }
+.crm-container ul.crm-checkbox-list li label:has(civi-count-marker) {
+  display: flex !important;
+}
 .crm-container ul.crm-checkbox-list li:nth-child(even) label {
   background-color: #fafafa;
 }

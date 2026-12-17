@@ -22,3 +22,21 @@
   content: attr(placeholder);
   color: #9a9a9a;
 }
+
+civi-count-marker {
+  background-color: var(--crm-secondary-color, #767676);
+  color: var(--crm-secondary-text-color, #fff);
+  border-radius: var(--crm-l-small, 0.25rem);
+  padding: 0 var(--crm-l-small, 0.25rem);
+  font-size: var(--crm-font-small-size, 0.75rem);
+  white-space: nowrap;
+  word-break: normal;
+}
+label:has(civi-count-marker) {
+  display: flex;
+  align-items: center;
+  gap: var(--crm-l-medium, 0.5rem);
+}
+label:has(.crm-count-loading) {
+  filter: blur(1px);
+}
