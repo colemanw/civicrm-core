@@ -2,6 +2,7 @@
 
 declare(strict_types = 1);
 use Civi\Api4\Contribution;
+use Civi\Api4\LineItem;
 use Civi\Api4\Participant;
 use Civi\Api4\PriceFieldValue;
 use Civi\Api4\UFField;
@@ -21,6 +22,13 @@ class CRM_Event_Form_Registration_ConfirmTest extends CiviUnitTestCase {
   use CRMTraits_Financial_PriceSetTrait;
   use CRMTraits_Profile_ProfileTrait;
   use FormTrait;
+
+  /**
+   * Parameters passed to the payment processor, captured by capturePaymentParameters().
+   *
+   * @var array
+   */
+  private array $paymentProcessorParams = [];
 
   public function tearDown(): void {
     $this->revertTemplateToReservedTemplate();
@@ -44,6 +52,35 @@ class CRM_Event_Form_Registration_ConfirmTest extends CiviUnitTestCase {
       'Friday September 16th, 2022 12:00 PM-Saturday September 17th, 2022 12:00 PM',
       'Add event to Google Calendar',
     ]);
+  }
+
+  /**
+   * Test the event currency is passed to the payment processor.
+   *
+   * @see https://lab.civicrm.org/dev/core/-/work_items/7032
+   */
+  public function testSubmitPassesEventCurrency(): void {
+    $this->hookClass->setHook('civicrm_alterPaymentProcessorParams', [$this, 'capturePaymentParameters']);
+    $this->submitPaidEvent(['currency' => 'GBP']);
+    $this->assertSame('GBP', $this->paymentProcessorParams['currency']);
+    $this->assertSame('GBP', $this->paymentProcessorParams['currencyID']);
+  }
+
+  /**
+   * Test the primary contact and a description are passed to the payment processor.
+   */
+  public function testSubmitPassesContactAndDescription(): void {
+    $this->hookClass->setHook('civicrm_alterPaymentProcessorParams', [$this, 'capturePaymentParameters']);
+    $this->submitPaidEvent(['title' => 'Annual Dinner']);
+    $contactID = Participant::get(FALSE)
+      ->addWhere('event_id', '=', $this->getEventID('PaidEvent'))
+      ->execute()->single()['contact_id'];
+    $this->assertSame($contactID, $this->paymentProcessorParams['contactID']);
+    $this->assertSame('Online Event Registration: Annual Dinner', $this->paymentProcessorParams['description']);
+  }
+
+  public function capturePaymentParameters($paymentObject, &$rawParams, &$cookedParams): void {
+    $this->paymentProcessorParams = $rawParams;
   }
 
   public function assertSentMailHasStrings(array $strings): void {
@@ -893,6 +930,36 @@ class CRM_Event_Form_Registration_ConfirmTest extends CiviUnitTestCase {
     $this->assertStringContainsString('Invoice.pdf', $this->sentMail[0]['body']);
     $this->assertStringNotContainsString('Invoice.pdf', $this->sentMail[1]['body']);
     $this->assertStringNotContainsString('Invoice.pdf', $this->sentMail[2]['body']);
+  }
+
+  /**
+   * dev/core#7030: primary participant's confirmation has the invoice attached, even
+   * when only additional participants have a fee amount.
+   */
+  public function testMailMultipleParticipantInvoiceToPrimaryEvenIfNoPrimaryFee(): void {
+    $this->enableTaxAndInvoicing();
+    $this->createScenarioMultipleParticipantPendingWithTaxNoPrimaryFee();
+    // Verify that the primary participant has no line items.
+    $this->assertCount(0, LineItem::get(FALSE)
+      ->addWhere('entity_table', '=', 'civicrm_participant')
+      ->addWhere('entity_id', '=', $this->ids['Participant']['primary'])
+      ->execute()
+    );
+    // Verify that the additional participant has a line item linked to a contribution.
+    $this->assertCount(1, LineItem::get(FALSE)
+      ->addWhere('entity_table', '=', 'civicrm_participant')
+      ->addWhere('entity_id', '=', $this->ids['Participant']['participant_1'])
+      ->addWhere('contribution_id', 'IS NOT NULL')
+      ->execute()
+    );
+    // Verify 2 emails sent.
+    $this->assertCount(2, $this->sentMail);
+    // Primary participant email should contain both the '200' student line item, and an invoice attachment.
+    $this->assertStringContainsString('200', $this->sentMail[0]['body']);
+    $this->assertStringContainsString('Invoice.pdf', $this->sentMail[0]['body']);
+    // Additional participant email should contain the '200' student line item, but no invoice attachment.
+    $this->assertStringContainsString('200', $this->sentMail[1]['body']);
+    $this->assertStringNotContainsString('Invoice.pdf', $this->sentMail[1]['body']);
   }
 
   /**

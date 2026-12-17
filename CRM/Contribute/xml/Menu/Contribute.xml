@@ -75,29 +75,17 @@
     <path_arguments>action=add</path_arguments>
   </item>
   <item>
-    <path>civicrm/admin/contribute/managePremiums</path>
-    <title>Manage Premiums</title>
-    <page_callback>CRM_Contribute_Page_ManagePremiums</page_callback>
-    <desc>CiviContribute allows you to configure any number of Premiums which can be offered to contributors as incentives / thank-you gifts. Define the premiums you want to offer here.</desc>
-    <adminGroup>CiviContribute</adminGroup>
-  </item>
-  <item>
     <path>civicrm/admin/contribute/managePremiums/edit</path>
     <title>Manage Premiums</title>
     <page_callback>CRM_Contribute_Form_ManagePremiums</page_callback>
     <page_arguments>imageUpload=1</page_arguments>
-  </item>
-  <item>
-    <path>civicrm/admin/financial/financialType</path>
-    <title>Financial Types</title>
-    <page_callback>CRM_Financial_Page_FinancialType</page_callback>
-    <desc>Formerly civicrm_contribution_type merged into this table in 4.1</desc>
-    <adminGroup>CiviContribute</adminGroup>
+    <access_arguments>access CiviContribute,administer CiviCRM data</access_arguments>
   </item>
   <item>
     <path>civicrm/admin/financial/financialType/edit</path>
     <title>Edit Financial Type</title>
     <page_callback>CRM_Financial_Form_FinancialType</page_callback>
+    <access_arguments>access CiviContribute,administer CiviCRM data</access_arguments>
   </item>
   <item>
     <path>civicrm/payment</path>
@@ -109,22 +97,17 @@
     <component>CiviContribute</component>
   </item>
   <item>
-    <path>civicrm/admin/financial/financialAccount</path>
-    <title>Financial Accounts</title>
-    <page_callback>CRM_Financial_Page_FinancialAccount</page_callback>
-    <desc>Financial types are used to categorize contributions for reporting and accounting purposes. These are also referred to as Funds.</desc>
-    <adminGroup>CiviContribute</adminGroup>
-  </item>
-  <item>
     <path>civicrm/admin/financial/financialAccount/edit</path>
     <title>Edit Financial Accounts</title>
     <page_callback>CRM_Financial_Form_FinancialAccount</page_callback>
+    <access_arguments>access CiviContribute,administer CiviCRM data</access_arguments>
   </item>
   <item>
     <path>civicrm/admin/options/payment_instrument</path>
     <title>Payment Methods</title>
     <page_callback>CRM_Admin_Page_Options</page_callback>
     <desc>You may choose to record the payment instrument used for each contribution. Common payment methods are installed by default (e.g. Check, Cash, Credit Card...). If your site requires additional payment methods, add them here.</desc>
+    <access_arguments>administer CiviCRM data,access CiviContribute</access_arguments>
     <adminGroup>CiviContribute</adminGroup>
   </item>
   <item>
@@ -132,6 +115,7 @@
     <title>Accepted Credit Cards</title>
     <page_callback>CRM_Admin_Page_Options</page_callback>
     <desc>Credit card options that will be offered to contributors using your Online Contribution pages.</desc>
+    <access_arguments>administer CiviCRM data,access CiviContribute</access_arguments>
     <adminGroup>CiviContribute</adminGroup>
   </item>
   <item>
@@ -139,6 +123,7 @@
     <title>Soft Credit Types</title>
     <page_callback>CRM_Admin_Page_Options</page_callback>
     <desc>Soft Credit Types that will be offered to contributors during soft credit contribution</desc>
+    <access_arguments>administer CiviCRM data,access CiviContribute</access_arguments>
     <adminGroup>CiviContribute</adminGroup>
   </item>
   <item>
@@ -210,9 +195,10 @@
     <is_public>true</is_public>
   </item>
   <item>
-    <path>civicrm/admin/financial/financialType/accounts</path>
+    <path>civicrm/admin/financial/financialType/accounts/edit</path>
     <title>Financial Type Accounts</title>
-    <page_callback>CRM_Financial_Page_FinancialTypeAccount</page_callback>
+    <page_callback>CRM_Financial_Form_FinancialTypeAccount</page_callback>
+    <access_arguments>access CiviContribute,administer CiviCRM data</access_arguments>
   </item>
   <item>
     <path>civicrm/financial/batch</path>
