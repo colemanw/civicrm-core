@@ -49,6 +49,11 @@ class NativeTypeActionTest extends Api4TestBase {
        */
       protected mixed $narrowed = NULL;
 
+      /**
+       * @var string[]
+       */
+      protected array $names = [];
+
       public function execute(): ReplaceResult {
         return parent::execute();
       }
@@ -86,6 +91,48 @@ class NativeTypeActionTest extends Api4TestBase {
     $action = $this->createExample()->setNarrowed(['not', 'a', 'string']);
     $this->expectException(\CRM_Core_Exception::class);
     $this->expectExceptionMessage('Parameter "narrowed" is not of the correct type. Expecting string or int.');
+    $this->validate($action);
+  }
+
+  public static function typedArrayExamples(): array {
+    return [
+      // [$value, $types, $isValid]
+      [[], ['string[]'], TRUE],
+      [['a', 'b'], ['string[]'], TRUE],
+      [['x' => 'a'], ['string[]'], TRUE],
+      [['a', 1], ['string[]'], FALSE],
+      [['a', NULL], ['string[]'], FALSE],
+      [['a', ['b']], ['string[]'], FALSE],
+      [[new \stdClass()], ['string[]'], FALSE],
+      ['a', ['string[]'], FALSE],
+      ['a', ['string[]', 'string'], TRUE],
+      [NULL, ['string[]'], TRUE],
+      [[1, '2'], ['int[]'], TRUE],
+      [[1, 'b'], ['int[]'], FALSE],
+      [[1, 'b'], ['int[]', 'array'], TRUE],
+      [[TRUE], ['bool[]'], TRUE],
+      [[1, 'b', NULL], ['mixed[]'], TRUE],
+      [[new \stdClass()], ['mixed[]'], FALSE],
+      [[['a'], ['b', 'c']], ['string[][]'], TRUE],
+      [['a'], ['string[][]'], FALSE],
+    ];
+  }
+
+  /**
+   * @dataProvider typedArrayExamples
+   */
+  public function testTypedArray(mixed $value, array $types, bool $isValid): void {
+    $this->assertSame($isValid, ValidateFieldsSubscriber::checkType($value, $types));
+  }
+
+  public function testTypedArrayParam(): void {
+    $action = $this->createExample()->setNames(['a', 'b']);
+    $this->assertSame(['string[]'], $action->getParamInfo('names')['type']);
+    $this->validate($action);
+
+    $action->setNames(['a', ['b']]);
+    $this->expectException(\CRM_Core_Exception::class);
+    $this->expectExceptionMessage('Parameter "names" is not of the correct type. Expecting string[].');
     $this->validate($action);
   }
 
