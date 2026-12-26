@@ -21,6 +21,7 @@ namespace api\v4\Utils;
 
 use Civi\Api4\Utils\ReflectionUtils;
 use api\v4\Mock\MockV4ReflectionGrandchild;
+use api\v4\Mock\MockV4ReflectionTypes;
 use api\v4\Api4TestBase;
 
 /**
@@ -60,6 +61,97 @@ This is the base class.';
     $this->assertSame("In the child class, foo has been barred.\n\n - In general, you can do nothing with it.", $doc['comment']);
   }
 
+  public static function propertyTypeExamples(): array {
+    return [
+      'neither' => ['neither', NULL],
+      'docOnly' => ['docOnly', ['int', 'string']],
+      'nativeOnly' => ['nativeOnly', ['int']],
+      'nativeNullable' => ['nativeNullable', ['int', 'null']],
+      'nativeUnion' => ['nativeUnion', ['string', 'int', 'null']],
+      'nativeMixed' => ['nativeMixed', ['mixed']],
+      'nativeClass' => ['nativeClass', ['\ArrayObject', 'null']],
+      'nativeSelf' => ['nativeSelf', ['\api\v4\Mock\MockV4ReflectionTypes', 'null']],
+      'nativeIntersection' => ['nativeIntersection', ['object']],
+      'same' => ['same', ['int']],
+      'sameNullable' => ['sameNullable', ['int', 'null']],
+      'sameClass' => ['sameClass', ['\ArrayObject']],
+      'mixedNarrowed' => ['mixedNarrowed', ['string', 'int']],
+      'mixedBoth' => ['mixedBoth', ['mixed']],
+      'unionNarrowed' => ['unionNarrowed', ['int']],
+      'nullOmitted' => ['nullOmitted', ['int']],
+      'arrayOfStrings' => ['arrayOfStrings', ['string[]']],
+      'arrayGeneric' => ['arrayGeneric', ['array<string,int>']],
+      'arrayShape' => ['arrayShape', ['array']],
+      'boolLiteral' => ['boolLiteral', ['false']],
+      'iterableNarrowed' => ['iterableNarrowed', ['array']],
+      'classNarrowed' => ['classNarrowed', ['\ArrayObject']],
+      'objectNarrowed' => ['objectNarrowed', ['\ArrayObject']],
+      'intersectionNarrowed' => ['intersectionNarrowed', ['\ArrayObject']],
+      'contradictory' => ['contradictory', ['int']],
+      'docTooBroad' => ['docTooBroad', ['int']],
+      'partlyContradictory' => ['partlyContradictory', ['int']],
+      'contradictoryShape' => ['contradictoryShape', ['string']],
+      'classTooBroad' => ['classTooBroad', ['\ArrayObject']],
+      'unrelatedClass' => ['unrelatedClass', ['\ArrayObject']],
+      'unknownClass' => ['unknownClass', ['\ArrayObject']],
+      'inherited' => ['inherited', ['string[]']],
+    ];
+  }
+
+  /**
+   * Native types are canonical, but may be narrowed by the docblock.
+   *
+   * @dataProvider propertyTypeExamples
+   */
+  public function testMergePropertyTypes(string $property, ?array $expected): void {
+    $docs = ReflectionUtils::getCodeDocs(new \ReflectionProperty(MockV4ReflectionTypes::class, $property), 'Property');
+    $this->assertSame($expected, $docs['type'] ?? NULL);
+  }
+
+  public function testMergePropertyShape(): void {
+    $getDocs = fn($name) => ReflectionUtils::getCodeDocs(new \ReflectionProperty(MockV4ReflectionTypes::class, $name), 'Property');
+    $this->assertSame(['a' => ['string'], 'b' => ['int']], $getDocs('arrayShape')['shape']);
+    $this->assertArrayNotHasKey('shape', $getDocs('contradictoryShape'));
+  }
+
+  public function testMergeMethodParamTypes(): void {
+    $docs = ReflectionUtils::getCodeDocs(new \ReflectionMethod(MockV4ReflectionTypes::class, 'documented'), 'Method');
+    $this->assertSame([
+      '$undescribed' => ['int'],
+      '$narrowed' => ['string[]'],
+      '$contradictory' => ['int'],
+      '$docOnly' => ['int'],
+    ], array_map(fn($param) => $param['type'], $docs['params']));
+    $this->assertSame("  A list of strings.\n", $docs['params']['$narrowed']['comment']);
+
+    $docs = ReflectionUtils::getCodeDocs(new \ReflectionMethod(MockV4ReflectionTypes::class, 'nativeReturn'), 'Method');
+    $this->assertSame(['bool', 'null'], $docs['params']['$undocumented']['type']);
+
+    // The type of the overriding method applies, not that of the parent
+    $docs = ReflectionUtils::getCodeDocs(new \ReflectionMethod(MockV4ReflectionTypes::class, 'overridden'), 'Method');
+    $this->assertSame(['string', 'int'], $docs['params']['$value']['type']);
+  }
+
+  public static function returnTypeExamples(): array {
+    return [
+      'narrowed' => ['documented', ['\ArrayObject']],
+      'native only' => ['nativeReturn', ['string', 'null']],
+      'array shape' => ['shapeReturn', ['type' => ['array'], 'shape' => ['id' => ['int']]]],
+      'fluent' => ['fluentReturn', ['$this']],
+      'docblock only' => ['docReturn', ['int']],
+      'neither' => ['noReturn', NULL],
+      'native narrower than inherited docblock' => ['overridden', ['\ArrayObject']],
+    ];
+  }
+
+  /**
+   * @dataProvider returnTypeExamples
+   */
+  public function testMergeReturnTypes(string $method, ?array $expected): void {
+    $docs = ReflectionUtils::getCodeDocs(new \ReflectionMethod(MockV4ReflectionTypes::class, $method), 'Method');
+    $this->assertSame($expected, $docs['return'] ?? NULL);
+  }
+
   public static function docBlockExamples(): array {
     return [
       'function' => [
@@ -95,6 +187,18 @@ This is the base class.';
           'see' => ['0', 'no evil'],
           'throws' => ['tantrums'],
           'return' => ['nothing', 'something'],
+        ],
+      ],
+      'type_names' => [
+        'doc_block' => '/**
+         * Aliases are normalized, but class names keep their case.
+         *
+         * @var Boolean|integer|double|\Civi\Api4\Contact
+         */',
+        'parsed' => [
+          'description' => 'Aliases are normalized, but class names keep their case.',
+          'comment' => NULL,
+          'type' => ['bool', 'int', 'float', '\Civi\Api4\Contact'],
         ],
       ],
       'property_with_options' => [

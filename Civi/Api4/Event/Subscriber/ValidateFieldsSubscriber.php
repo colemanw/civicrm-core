@@ -77,6 +77,8 @@ class ValidateFieldsSubscriber extends Generic\AbstractPrepareSubscriber {
         case 'array':
         case 'bool':
         case 'string':
+        case 'iterable':
+        case 'callable':
           $tester = 'is_' . $type;
           if ($tester($value)) {
             return TRUE;
@@ -91,6 +93,13 @@ class ValidateFieldsSubscriber extends Generic\AbstractPrepareSubscriber {
 
         case 'float':
           if (\CRM_Utils_Rule::numeric($value)) {
+            return TRUE;
+          }
+          break;
+
+        case 'true':
+        case 'false':
+          if ($value === ($type === 'true')) {
             return TRUE;
           }
           break;

@@ -17,6 +17,8 @@ namespace Civi\Api4\Utils;
 class ReflectionUtils {
 
   /**
+   * Get documentation from the docblock, merged with native type declarations.
+   *
    * @param \Reflector|\ReflectionClass $reflection
    * @param string|null $type
    *   If we are not reflecting the class itself, specify "Method", "Property", etc.
@@ -25,6 +27,36 @@ class ReflectionUtils {
    * @return array
    */
   public static function getCodeDocs(\Reflector $reflection, ?string $type = NULL, array $vars = []): array {
+    $docs = self::getInheritedDocBlock($reflection, $type, $vars);
+
+    if ($reflection instanceof \ReflectionProperty) {
+      $docs = self::mergeNativeType($docs, $reflection->getType(), $reflection->getDeclaringClass());
+    }
+    elseif ($reflection instanceof \ReflectionMethod) {
+      $class = $reflection->getDeclaringClass();
+      foreach ($reflection->getParameters() as $param) {
+        $name = '$' . $param->getName();
+        if ($param->hasType()) {
+          $paramDocs = $docs['params'][$name] ?? ['type' => NULL, 'description' => '', 'comment' => ''];
+          $docs['params'][$name] = self::mergeNativeType($paramDocs, $param->getType(), $class);
+        }
+      }
+      if ($reflection->hasReturnType()) {
+        // An array shape is stored as `[type => [...], shape => [...]]`, otherwise 'return' is a plain list of types.
+        $return = $docs['return'] ?? [];
+        $return = self::mergeNativeType(isset($return['type']) ? $return : ['type' => $return], $reflection->getReturnType(), $class);
+        $docs['return'] = isset($return['shape']) ? $return : $return['type'];
+      }
+    }
+    return $docs;
+  }
+
+  /**
+   * Parse a docblock, following `@inheritDoc` to parent classes.
+   *
+   * @internal
+   */
+  private static function getInheritedDocBlock(\Reflector $reflection, ?string $type, array $vars): array {
     $comment = (string) $reflection->getDocComment();
     foreach ($vars as $key => $val) {
       $comment = str_replace('$' . strtoupper(\CRM_Utils_String::pluralize($key)), \CRM_Utils_String::pluralize($val), $comment);
@@ -53,7 +85,7 @@ class ReflectionUtils {
       }
       if ($newReflection) {
         // Mix in
-        $additionalDocs = self::getCodeDocs($newReflection, $type, $vars);
+        $additionalDocs = self::getInheritedDocBlock($newReflection, $type, $vars);
         if (!empty($docs['comment']) && !empty($additionalDocs['comment'])) {
           $docs['comment'] .= "\n\n" . $additionalDocs['comment'];
         }
@@ -61,6 +93,111 @@ class ReflectionUtils {
       }
     }
     return $docs;
+  }
+
+  /**
+   * Merge a native type declaration into the 'type' (and 'shape') parsed from a docblock.
+   *
+   * The native type is canonical, but the docblock may narrow it, e.g. `mixed` to `string|int`,
+   * or `array` to `string[]`. Docblock types which the native type does not allow are discarded.
+   *
+   * @internal
+   */
+  private static function mergeNativeType(array $docs, ?\ReflectionType $nativeType, \ReflectionClass $class): array {
+    if (!$nativeType) {
+      return $docs;
+    }
+    $nativeTypes = self::getNativeTypeNames($nativeType, $class);
+    $types = [];
+    foreach ($docs['type'] ?? [] as $docType) {
+      foreach ($nativeTypes as $native) {
+        if (self::isTypeWithin($docType, $native, $class)) {
+          $types[] = $docType;
+          break;
+        }
+      }
+    }
+    if (!$types) {
+      $types = $nativeTypes;
+      unset($docs['shape']);
+    }
+    $docs['type'] = $types;
+    return $docs;
+  }
+
+  /**
+   * List the names in a native type declaration, formatted as they would be in a docblock.
+   *
+   * @return string[]
+   *   Ex: `?int` => ['int', 'null']
+   *   Ex: `Foo|string` => ['\Foo', 'string']
+   *
+   * @internal
+   */
+  private static function getNativeTypeNames(\ReflectionType $type, \ReflectionClass $class): array {
+    if ($type instanceof \ReflectionUnionType) {
+      return array_merge(...array_map(fn($t) => self::getNativeTypeNames($t, $class), $type->getTypes()));
+    }
+    if ($type instanceof \ReflectionIntersectionType) {
+      // No need for precision: an intersection can only be satisfied by an object
+      return ['object'];
+    }
+    $name = $type->getName();
+    if ($name === 'self') {
+      $name = '\\' . $class->getName();
+    }
+    elseif ($name === 'parent') {
+      $name = '\\' . $class->getParentClass()->getName();
+    }
+    elseif ($name !== 'static' && !$type->isBuiltin()) {
+      $name = '\\' . $name;
+    }
+    return $type->allowsNull() && !in_array($name, ['null', 'mixed'], TRUE) ? [$name, 'null'] : [$name];
+  }
+
+  /**
+   * Is a docblock type the same as, or more specific than, a native type?
+   *
+   * @param string $docType
+   *   Ex: 'string[]', 'int', '\Civi\Api4\Generic\Result'
+   * @param string $nativeType
+   *   A name returned by getNativeTypeNames()
+   * @param \ReflectionClass $class
+   *   The class containing the declaration
+   *
+   * @internal
+   */
+  private static function isTypeWithin(string $docType, string $nativeType, \ReflectionClass $class): bool {
+    // Discard any description, generics or array shape following the type name
+    $name = preg_split('/[\s<{(]/', ltrim($docType, '?'))[0];
+    if (str_ends_with($name, '[]')) {
+      $name = 'array';
+    }
+    elseif ($name === '$this' || $name === 'static') {
+      $name = $nativeType === 'static' ? 'static' : '\\' . $class->getName();
+    }
+    if ($nativeType === 'mixed' || strcasecmp($name, $nativeType) === 0) {
+      return TRUE;
+    }
+    return match ($nativeType) {
+      'bool' => in_array(strtolower($name), ['true', 'false'], TRUE),
+      'iterable' => $name === 'array' || is_a($name, \Traversable::class, TRUE),
+      'object' => class_exists($name) || interface_exists($name),
+      default => str_starts_with($nativeType, '\\') && is_a($name, ltrim($nativeType, '\\'), TRUE),
+    };
+  }
+
+  /**
+   * Normalize the names of builtin types, but not namespaced classes (if lowercased they could not be autoloaded).
+   *
+   * @internal
+   */
+  private static function parseTypeNames(string $types): array {
+    $aliases = ['boolean' => 'bool', 'integer' => 'int', 'double' => 'float'];
+    return array_map(function($type) use ($aliases) {
+      $lower = strtolower($type);
+      return str_contains($type, '\\') ? $type : ($aliases[$lower] ?? $lower);
+    }, explode('|', $types));
   }
 
   /**
@@ -126,7 +263,7 @@ class ReflectionUtils {
             $info['shape'] = self::parseArrayShape($varType);
           }
           else {
-            $info['type'] = explode('|', strtolower($words[0]));
+            $info['type'] = self::parseTypeNames($words[0]);
           }
         }
         elseif ($key === 'return') {
@@ -179,7 +316,7 @@ class ReflectionUtils {
             ];
           }
           else {
-            $type = $typeString !== '' ? explode('|', strtolower($typeString)) : NULL;
+            $type = $typeString !== '' ? self::parseTypeNames($typeString) : NULL;
             $info['params'][$param] = [
               'type' => $type,
               'description' => $description,

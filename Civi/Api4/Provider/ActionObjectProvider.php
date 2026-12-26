@@ -15,6 +15,7 @@ use Civi\Core\Attribute\CiviEventListener;
 use Civi\API\Event\ResolveEvent;
 use Civi\API\Provider\ProviderInterface;
 use Civi\Api4\Generic\AbstractAction;
+use Civi\Api4\Generic\Result;
 use Civi\Api4\Utils\ReflectionUtils;
 use Civi\Core\Event\GenericHookEvent;
 use Civi\Core\Service\AutoService;
@@ -69,7 +70,7 @@ class ActionObjectProvider extends AutoService implements ProviderInterface {
    * @return \Civi\Api4\Generic\Result
    */
   public function invoke($action) {
-    // Load result class based on @return annotation in the execute() method.
+    // Load result class based on the return type of the execute() method.
     $resultClass = $this->getResultClass($action);
     $result = new $resultClass();
     $result->action = $action->getActionName();
@@ -84,7 +85,9 @@ class ActionObjectProvider extends AutoService implements ProviderInterface {
     if (!isset(\Civi::$statics[__CLASS__][__FUNCTION__][$actionClassName])) {
       $reflection = new \ReflectionClass($action);
       $doc = ReflectionUtils::getCodeDocs($reflection->getMethod('execute'), 'Method');
-      \Civi::$statics[__CLASS__][__FUNCTION__][$actionClassName] = $doc['return'][0] ?? '\Civi\Api4\Generic\Result';
+      // A native type could be too broad to instantiate, e.g. `mixed`
+      $resultClasses = array_filter($doc['return'] ?? [], fn($type) => is_string($type) && is_a($type, Result::class, TRUE));
+      \Civi::$statics[__CLASS__][__FUNCTION__][$actionClassName] = $resultClasses ? reset($resultClasses) : Result::class;
     }
     return \Civi::$statics[__CLASS__][__FUNCTION__][$actionClassName];
   }
