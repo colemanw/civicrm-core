@@ -1,5 +1,9 @@
 {* file to handle db changes in 6.23.alpha1 during upgrade *}
 
+-- dev/core#7050
+SELECT @country_id := id FROM civicrm_country WHERE name = 'Spain' AND iso_code = 'ES';
+UPDATE civicrm_state_province SET name = 'A Coruña' WHERE country_id = @country_id AND name = 'La Coruña';
+
 -- Ensure OptionValue boolean columns contain no NULLs before making them NOT NULL
 UPDATE `civicrm_option_value` SET `is_default` = 0 WHERE `is_default` IS NULL;
 UPDATE `civicrm_option_value` SET `is_optgroup` = 0 WHERE `is_optgroup` IS NULL;
